@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -51,8 +52,22 @@ app.add_middleware(
 )
 
 
+class ConversationMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("content")
+    @classmethod
+    def content_must_not_be_blank(cls, value: str) -> str:
+        content = value.strip()
+        if not content:
+            raise ValueError("Conversation messages must not be blank.")
+        return content
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=2, max_length=1200)
+    history: list[ConversationMessage] = Field(default_factory=list, max_length=20)
 
     @field_validator("question")
     @classmethod
@@ -81,7 +96,8 @@ def ask(request: AskRequest) -> dict:
             detail=initialization_error or "The academic regulations assistant is not ready.",
         )
     try:
-        return assistant.answer(request.question.strip())
+            history = [(message.role, message.content) for message in request.history]
+            return assistant.answer(request.question.strip(), history=history)
     except Exception as error:
         raise HTTPException(status_code=502, detail=f"Unable to generate an answer: {error}") from error
 

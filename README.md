@@ -38,6 +38,8 @@ Open `http://localhost:5173`. On the first configured API startup, the backend e
 
 The UI reports setup state at `/api/health`. Without a valid key or a readable regulations PDF, `/api/ask` returns an explicit service error instead of placeholder answers. During local development, Vite proxies `/api` requests to `http://127.0.0.1:8000`. Configure `VITE_API_BASE_URL` only if the API is hosted at a different URL.
 
+Conversations are stored in the browser and have no 15-question limit. For follow-up understanding without sending an ever-growing prompt, the latest 20 messages are sent to the backend with each question; older messages remain visible in the conversation but are not included as model context.
+
 ## Deploy on Vercel
 
 The root `vercel.json` configures a Vercel Services deployment: the Vite frontend serves normal page requests, and `/api/*` is routed to the FastAPI backend. Import this repository into Vercel and add `GEMINI_API_KEY` as an environment variable for Production and Preview deployments. Do not put the key in `vercel.json`, source files, or Git.

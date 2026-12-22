@@ -13,11 +13,11 @@ async function fetchApi(path, options) {
   }
 }
 
-export async function askAssistant(question) {
+export async function askAssistant(question, history = []) {
   const response = await fetchApi("/api/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, history }),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {

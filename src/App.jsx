@@ -104,7 +104,11 @@ function App() {
     setError("");
     setLoading(true);
     try {
-      const result = await askAssistant(question);
+      const history = (currentChat.messages || [])
+        .filter((message) => !message.pending && ["user", "assistant"].includes(message.role))
+        .slice(-20)
+        .map(({ role, content }) => ({ role, content }));
+      const result = await askAssistant(question, history);
       updateMessages(currentChat.id, (messages) => messages.map((message) => message.id === assistantId
         ? {
             ...message,

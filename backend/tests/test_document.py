@@ -11,7 +11,9 @@ from app.rag import (
     AcademicAssistant,
     REFUSAL,
     _excerpt,
+    _format_history,
 )
+from app.main import AskRequest
 from app.vector_store import (
     LOCAL_EMBEDDING_VERSION,
     RegulationsIndex,
@@ -137,6 +139,68 @@ def test_generation_tries_another_model_when_gemini_returns_unavailable() -> Non
 
     assert response.text == "Generated"
     assert models.calls == ["gemini-primary", "gemini-2.5-flash"]
+
+
+def test_conversation_history_is_bounded_and_validated() -> None:
+    request = AskRequest(
+        question="What about that rule?",
+        history=[{"role": "user", "content": "What is the attendance rule?"}],
+    )
+
+    assert request.history[0].role == "user"
+    with pytest.raises(ValueError):
+        AskRequest(
+            question="What about that rule?",
+            history=[{"role": "user", "content": "Previous question"}] * 21,
+        )
+
+
+def test_history_formatter_keeps_only_the_most_recent_twenty_turns() -> None:
+    history = [("user", f"Question {number}") for number in range(25)]
+
+    formatted = _format_history(history)
+
+    assert "Question 4" not in formatted
+    assert "Question 5" in formatted
+    assert "Question 24" in formatted
+
+
+def test_document_answer_receives_recent_history_as_reference_context() -> None:
+    class IndexStub:
+        pdf_path = type("PdfPath", (), {"name": "KLH_Document.pdf"})()
+
+        def retrieve(self, question: str) -> list[tuple[DocumentChunk, float]]:
+            assert question == "What about that?"
+            return [(DocumentChunk("Attendance requirement is 85%.", 11, "Attendance"), 0.8)]
+
+    class ModelsStub:
+        def __init__(self) -> None:
+            self.contents: list[str] = []
+
+        def generate_content(self, **kwargs: object):
+            self.contents.append(kwargs["contents"])
+            text = "85% attendance is required." if len(self.contents) == 1 else ""
+            return type("Response", (), {"text": text})()
+
+    models = ModelsStub()
+    assistant = AcademicAssistant(
+        client=type("Client", (), {"models": models})(),
+        model="gemini-test",
+        index=IndexStub(),
+    )
+
+    result = assistant.answer(
+        "What about that?",
+        history=[
+            ("user", "What is the attendance requirement?"),
+            ("assistant", "The regulation states 85%."),
+        ],
+    )
+
+    assert result["answer_type"] == "document"
+    assert "user: What is the attendance requirement?" in models.contents[0]
+    assert "assistant: The regulation states 85%." in models.contents[0]
+    assert result["sources"][0]["page"] == 11
 
 
 def test_source_pdf_keeps_expected_policy_page_metadata() -> None:
