@@ -17,7 +17,7 @@ From the project root, copy `.env.example` to `.env` and set `GEMINI_API_KEY`. K
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r backend\requirements.txt
+pip install -r backend\requirements-dev.txt
 npm install
 ```
 

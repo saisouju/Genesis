@@ -1,14 +1,36 @@
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import faiss
 import numpy as np
 from google import genai
 from google.genai import types
-from sklearn.feature_extraction.text import HashingVectorizer
 
 from .document import DocumentChunk, chunk_pages, extract_pages
+
+
+_LOCAL_FEATURES = 4096
+_LOCAL_STOP_WORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "does", "for",
+    "from", "how", "i", "in", "is", "it", "of", "on", "or", "the", "this",
+    "to", "what", "with", "you",
+})
+_LOCAL_TOKEN_PATTERN = re.compile(r"(?u)\b\w\w+\b")
+
+
+def _local_embed(texts: list[str]) -> np.ndarray:
+    vectors = np.zeros((len(texts), _LOCAL_FEATURES), dtype=np.float32)
+    for row, text in enumerate(texts):
+        for token in _LOCAL_TOKEN_PATTERN.findall(text.casefold()):
+            if token in _LOCAL_STOP_WORDS:
+                continue
+            digest = hashlib.blake2b(token.encode("utf-8"), digest_size=8).digest()
+            column = int.from_bytes(digest, byteorder="little") % _LOCAL_FEATURES
+            vectors[row, column] += 1
+    faiss.normalize_L2(vectors)
+    return vectors
 
 
 class RegulationsIndex:
@@ -26,13 +48,6 @@ class RegulationsIndex:
         self.index: faiss.Index | None = None
         self.chunks: list[DocumentChunk] = []
         self.embedding_mode = "gemini"
-        self._local_vectorizer = HashingVectorizer(
-            n_features=4096,
-            alternate_sign=False,
-            norm="l2",
-            lowercase=True,
-            stop_words="english",
-        )
 
     @property
     def ready(self) -> bool:
@@ -78,9 +93,7 @@ class RegulationsIndex:
             return array
         except Exception:
             self.embedding_mode = "local"
-            array = self._local_vectorizer.transform(texts).astype(np.float32).toarray()
-            faiss.normalize_L2(array)
-            return array
+            return _local_embed(texts)
 
     def _embed_with_gemini(self, texts: list[str]) -> np.ndarray:
         vectors: list[list[float]] = []
@@ -107,7 +120,7 @@ class RegulationsIndex:
         if not self.ready or self.index is None:
             raise RuntimeError("The regulations index has not been initialized.")
         if self.embedding_mode == "local":
-            query = self._local_vectorizer.transform([question]).astype(np.float32).toarray()
+            query = _local_embed([question])
         else:
             try:
                 response = self.client.models.embed_content(
@@ -120,7 +133,7 @@ class RegulationsIndex:
                 query = np.asarray([response.embeddings[0].values], dtype=np.float32)
             except Exception:
                 self.embedding_mode = "local"
-                query = self._local_vectorizer.transform([question]).astype(np.float32).toarray()
+                query = _local_embed([question])
         faiss.normalize_L2(query)
         scores, positions = self.index.search(query, min(limit, len(self.chunks)))
         return [

@@ -11,8 +11,7 @@
     "backend": {
       "root": "backend",
       "framework": "fastapi",
-      "entrypoint": "app.main:app",
-      "installCommand": "pip install -r requirements.txt"
+      "entrypoint": "app.main:app"
     }
   },
   "rewrites": [

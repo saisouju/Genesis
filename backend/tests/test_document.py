@@ -11,6 +11,7 @@ from app.rag import (
     REFUSAL,
     _excerpt,
 )
+from app.vector_store import _local_embed
 
 
 def test_chunk_pages_keeps_page_and_heading_metadata() -> None:
@@ -50,6 +51,15 @@ def test_chunks_do_not_cross_section_boundaries() -> None:
         ("Attendance", "## Attendance\nThe attendance rule."),
         ("Grading", "## Grading\nThe grading rule."),
     ]
+
+
+def test_local_embeddings_are_deterministic_without_external_vectorizer() -> None:
+    first = _local_embed(["attendance requirement minimum", "minimum attendance requirement"])
+    second = _local_embed(["attendance requirement minimum", "minimum attendance requirement"])
+
+    assert first.shape == (2, 4096)
+    assert (first == second).all()
+    assert float(first[0] @ first[1]) == pytest.approx(1.0)
 
 
 def test_source_pdf_keeps_expected_policy_page_metadata() -> None:
