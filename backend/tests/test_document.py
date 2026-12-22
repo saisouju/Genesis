@@ -1,4 +1,5 @@
 import pytest
+import faiss
 
 from pathlib import Path
 
@@ -11,7 +12,12 @@ from app.rag import (
     REFUSAL,
     _excerpt,
 )
-from app.vector_store import _local_embed
+from app.vector_store import (
+    LOCAL_EMBEDDING_VERSION,
+    RegulationsIndex,
+    _index_metadata_matches,
+    _local_embed,
+)
 
 
 def test_chunk_pages_keeps_page_and_heading_metadata() -> None:
@@ -60,6 +66,53 @@ def test_local_embeddings_are_deterministic_without_external_vectorizer() -> Non
     assert first.shape == (2, 4096)
     assert (first == second).all()
     assert float(first[0] @ first[1]) == pytest.approx(1.0)
+
+
+def test_legacy_local_index_is_rebuilt_after_embedding_algorithm_change() -> None:
+    legacy_metadata = {
+        "source_sha256": "source",
+        "embedding_model": "gemini-embedding-001",
+        "embedding_mode": "local",
+    }
+    current_metadata = {
+        **legacy_metadata,
+        "local_embedding_version": LOCAL_EMBEDDING_VERSION,
+    }
+
+    assert not _index_metadata_matches(
+        legacy_metadata,
+        "source",
+        "gemini-embedding-001",
+    )
+    assert _index_metadata_matches(
+        current_metadata,
+        "source",
+        "gemini-embedding-001",
+    )
+
+
+def test_local_retrieval_finds_absolute_relative_grading_passage() -> None:
+    pdf_path = Path(__file__).resolve().parents[1] / "data" / "KLH_Document.pdf"
+    chunks = chunk_pages(extract_pages(pdf_path))
+    regulations = RegulationsIndex(
+        client=None,
+        pdf_path=pdf_path,
+        index_dir=pdf_path.parent / "index",
+        embedding_model="gemini-embedding-001",
+    )
+    regulations.chunks = chunks
+    regulations.embedding_mode = "local"
+    vectors = _local_embed([chunk.text for chunk in chunks])
+    regulations.index = faiss.IndexFlatIP(vectors.shape[1])
+    regulations.index.add(vectors)
+
+    results = regulations.retrieve(
+        "absolute grading scales and relative grading applications",
+    )
+
+    assert results[0][0].page == 15
+    assert results[0][0].section == "Grading Process"
+    assert results[0][1] >= 0.20
 
 
 def test_generation_tries_another_model_when_gemini_returns_unavailable() -> None:

@@ -12,12 +12,29 @@ from .document import DocumentChunk, chunk_pages, extract_pages
 
 
 _LOCAL_FEATURES = 4096
+LOCAL_EMBEDDING_VERSION = "blake2b-token-v1"
 _LOCAL_STOP_WORDS = frozenset({
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "does", "for",
     "from", "how", "i", "in", "is", "it", "of", "on", "or", "the", "this",
     "to", "what", "with", "you",
 })
 _LOCAL_TOKEN_PATTERN = re.compile(r"(?u)\b\w\w+\b")
+
+
+def _index_metadata_matches(
+    metadata: dict,
+    source_hash: str,
+    embedding_model: str,
+) -> bool:
+    if (
+        metadata.get("source_sha256") != source_hash
+        or metadata.get("embedding_model") != embedding_model
+    ):
+        return False
+    embedding_mode = metadata.get("embedding_mode", "gemini")
+    if embedding_mode == "local":
+        return metadata.get("local_embedding_version") == LOCAL_EMBEDDING_VERSION
+    return embedding_mode == "gemini"
 
 
 def _local_embed(texts: list[str]) -> np.ndarray:
@@ -59,10 +76,7 @@ class RegulationsIndex:
         source_hash = hashlib.sha256(self.pdf_path.read_bytes()).hexdigest()
         if index_file.is_file() and metadata_file.is_file():
             metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
-            if (
-                metadata.get("source_sha256") == source_hash
-                and metadata.get("embedding_model") == self.embedding_model
-            ):
+            if _index_metadata_matches(metadata, source_hash, self.embedding_model):
                 self.chunks = [DocumentChunk(**item) for item in metadata["chunks"]]
                 self.index = faiss.read_index(str(index_file))
                 if self.index.ntotal == len(self.chunks):
@@ -81,6 +95,7 @@ class RegulationsIndex:
                 "source_sha256": source_hash,
                 "embedding_model": self.embedding_model,
                 "embedding_mode": self.embedding_mode,
+                "local_embedding_version": LOCAL_EMBEDDING_VERSION,
                 "chunks": [chunk.__dict__ for chunk in self.chunks],
             }, ensure_ascii=False, indent=2),
             encoding="utf-8",
