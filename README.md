@@ -38,6 +38,12 @@ Open `http://localhost:5173`. On the first configured API startup, the backend e
 
 The UI reports setup state at `/api/health`. Without a valid key or a readable regulations PDF, `/api/ask` returns an explicit service error instead of placeholder answers. During local development, Vite proxies `/api` requests to `http://127.0.0.1:8000`. Configure `VITE_API_BASE_URL` only if the API is hosted at a different URL.
 
+## Deploy on Vercel
+
+The root `vercel.json` configures a Vercel Services deployment: the Vite frontend serves normal page requests, and `/api/*` is routed to the FastAPI backend. Import this repository into Vercel and add `GEMINI_API_KEY` as an environment variable for Production and Preview deployments. Do not put the key in `vercel.json`, source files, or Git.
+
+The backend uses `/tmp/academia-ai-index` for its FAISS index on Vercel because serverless deployments do not provide persistent writable project storage. The index is created from `backend/data/KLH_Document.pdf` as backend instances start.
+
 ## Validation
 
 ```powershell
