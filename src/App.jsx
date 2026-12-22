@@ -248,6 +248,7 @@ function App() {
                               <div className="assistant-bubble">
                                 {message.pending ? <div className="typing-state"><span /><span /><span /><em>Checking policy and research sources…</em></div> : <p>{message.content}</p>}
                               </div>
+                              {!message.pending && <CitationBlock sources={message.sources || []} />}
                               {!message.pending && message.answerNote && <div className={`answer-provenance ${message.answerType === "external_unverified" ? "unverified" : "external"}`}><ShieldCheck size={14} />{message.answerNote}</div>}
                               {!message.pending && message.sources?.length > 0 && <div className="sources-label"><ShieldCheck size={13} /> {message.answerType === "external" ? "EXTERNAL SOURCES" : "KLH DOCUMENT SOURCES"}</div>}
                               {!message.pending && message.sources?.map((item, index) => <SourceCard key={`${item.url || item.page}-${index}`} source={item} onOpen={() => setSource(item)} />)}
@@ -333,6 +334,26 @@ function SourceCard({ source, onOpen }) {
       ? <a href={source.url} target="_blank" rel="noreferrer" className="view-source">Open source <ExternalLink size={13} /></a>
       : <button onClick={onOpen} className="view-source">View source <ArrowRight size={13} /></button>}
   </div>;
+}
+
+function CitationBlock({ sources }) {
+  const documentSources = sources.filter((source) => source.type !== "web");
+  if (!documentSources.length) return null;
+
+  return (
+    <div className="citation-block" aria-label="Answer citations">
+      <div className="citation-block-title"><FileText size={13} /> Citations from the official PDF</div>
+      <ul>
+        {documentSources.map((source, index) => (
+          <li key={`${source.document || "KLH_Document.pdf"}-${source.page}-${index}`}>
+            <strong>{source.document || "KLH_Document.pdf"}</strong>
+            {source.page ? `, PDF page ${source.page}` : ""}
+            {source.section ? ` — ${source.section}` : ""}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function StepCard({ number, icon, title, text }) {
