@@ -170,6 +170,7 @@ class AcademicAssistant:
     def _generate(self, contents: str, config: types.GenerateContentConfig):
         candidates = [
             self.model,
+            "gemini-2.5-flash",
             "gemini-3.5-flash-lite",
             "gemini-2.0-flash",
         ]
@@ -183,7 +184,11 @@ class AcademicAssistant:
                 )
             except Exception as error:
                 last_error = error
-                if "404" not in str(error).upper() and "NOT_FOUND" not in str(error).upper():
+                message = str(error).upper()
+                if not any(
+                    marker in message
+                    for marker in ("404", "NOT_FOUND", "503", "UNAVAILABLE")
+                ):
                     raise
         if last_error:
             raise last_error

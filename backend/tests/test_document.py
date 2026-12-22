@@ -62,6 +62,30 @@ def test_local_embeddings_are_deterministic_without_external_vectorizer() -> Non
     assert float(first[0] @ first[1]) == pytest.approx(1.0)
 
 
+def test_generation_tries_another_model_when_gemini_returns_unavailable() -> None:
+    class ModelsStub:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def generate_content(self, *, model: str, contents: str, config: object):
+            self.calls.append(model)
+            if model == "gemini-primary":
+                raise RuntimeError("503 UNAVAILABLE: high demand")
+            return type("Response", (), {"text": "Generated"})()
+
+    models = ModelsStub()
+    assistant = AcademicAssistant(
+        client=type("Client", (), {"models": models})(),
+        model="gemini-primary",
+        index=None,
+    )
+
+    response = assistant._generate(contents="question", config=object())
+
+    assert response.text == "Generated"
+    assert models.calls == ["gemini-primary", "gemini-2.5-flash"]
+
+
 def test_source_pdf_keeps_expected_policy_page_metadata() -> None:
     pdf_path = Path(__file__).resolve().parents[1] / "data" / "KLH_Document.pdf"
     chunks = chunk_pages(extract_pages(pdf_path))
